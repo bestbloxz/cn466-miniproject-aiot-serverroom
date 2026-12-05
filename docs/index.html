@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIoT Server-Room Monitor with a Local LLM</title>
+<meta name="description" content="A teaching project: an ESP32 server-rack monitor you talk to on Telegram. A local LLM translates the request; ordinary code decides whether it runs.">
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --card: #f4f6f8;
+    --border: #d0d7de;
+    --link: #0969da;
+    --code: #eaeef2;
+    --accent: #1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --text: #e6edf3;
+      --muted: #9198a1;
+      --card: #161b22;
+      --border: #30363d;
+      --link: #4493f8;
+      --code: #1f242c;
+      --accent: #3fb950;
+    }
+  }
+  body {
+    font-family: sans-serif;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  header, main, footer { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 40px; padding-bottom: 8px; }
+  h1 { font-size: 32px; line-height: 1.25; margin: 0 0 12px; }
+  h2 { font-size: 24px; margin: 48px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 18px; margin: 0 0 8px; }
+  a { color: var(--link); }
+  .lead { font-size: 19px; margin: 0 0 12px; }
+  .byline { color: var(--muted); margin: 0 0 20px; }
+  .buttons a {
+    display: inline-block;
+    margin: 0 8px 8px 0;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    text-decoration: none;
+    font-weight: bold;
+  }
+  .card {
+    padding: 16px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+  }
+  .card p:last-child, .card ul:last-child { margin-bottom: 0; }
+  .label { color: var(--muted); font-size: 14px; }
+  .lesson { border-left: 4px solid var(--accent); padding-left: 12px; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 14px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px; border-radius: 8px; overflow-x: auto; white-space: pre; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--card); }
+  .table-wrap { overflow-x: auto; }
+
+  .arch { display: flex; flex-direction: column; align-items: center; }
+  .node {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    text-align: center;
+    width: 100%;
+    max-width: 340px;
+    box-sizing: border-box;
+  }
+  .node b { display: block; }
+  .node span { color: var(--muted); font-size: 14px; }
+  .pc {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 12px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .pc > .label { text-align: center; margin-bottom: 8px; }
+  .pc-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .pc-row .node { max-width: 240px; }
+  .link { color: var(--muted); font-size: 14px; text-align: center; padding: 6px 0; max-width: 340px; }
+  .link::before { content: "\2195"; display: block; font-size: 22px; line-height: 1.1; color: var(--text); }
+  .side { color: var(--muted); font-size: 13px; text-align: center; min-width: 80px; }
+  .side::before { content: "\21C4"; display: block; font-size: 22px; line-height: 1.1; color: var(--text); }
+
+  .steps { counter-reset: step; list-style: none; padding: 0; }
+  .steps > li { counter-increment: step; position: relative; padding-left: 44px; margin-bottom: 16px; }
+  .steps > li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: bold;
+    text-align: center;
+    line-height: 30px;
+  }
+  .check { color: var(--accent); font-weight: bold; }
+
+  .shots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
+  figure { margin: 0; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 6px; }
+
+  footer { color: var(--muted); font-size: 14px; padding-top: 24px; padding-bottom: 40px; margin-top: 48px; border-top: 1px solid var(--border); }
+
+  @media (max-width: 640px) {
+    h1 { font-size: 26px; }
+    .pc-row { flex-direction: column; gap: 0; }
+    .side::before { content: "\21C5"; }
+    .side { padding: 4px 0; }
+    .shots { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AIoT Server-Room Monitor with a Local LLM</h1>
+  <p class="lead">An ESP32 board watches a server rack. The on-call engineer asks about it in plain English on
+  Telegram. A local LLM translates the request into a command, and ordinary code decides whether that command
+  is allowed to run.</p>
+  <p class="byline">Tanadol Sriwised (6510680256), Thammasat University. CN466 AIoT mini project.</p>
+  <p class="buttons">
+    <a href="../" data-repo="">Source code</a>
+    <a href="../README.md" data-repo="README.md">Full manual (README)</a>
+  </p>
+</header>
+
+<main>
+
+<h2>Who this is for</h2>
+<p>IT/OT engineers, facilities staff and embedded engineers who want to put an LLM in front of real equipment
+<strong>without letting the LLM drive the equipment</strong>. You will see how to:</p>
+<ul>
+  <li>move sensor data from a microcontroller to a chat app over MQTT,</li>
+  <li>make an LLM's answer safe to act on: a fixed output format, an allowlist, a human confirmation and a
+    device acknowledgement,</li>
+  <li>choose a small local model with a benchmark instead of a guess,</li>
+  <li>debug the hardware with measurements, using three real problems from this build.</li>
+</ul>
+
+<h2>The problem</h2>
+<p>A small server room or network closet usually has no building-management system. A failed air conditioner
+(heat), condensation or very dry air (humidity), or someone working on the wrong rack (knocks and vibration)
+goes unnoticed until something fails. This monitor reports every 5 seconds and pushes alarms to Telegram. The
+on-call engineer can check the room, change a limit or find the right rack from a phone, without learning a
+command syntax.</p>
+
+<h2>Architecture</h2>
+<div class="arch" role="img" aria-label="Architecture: the operator on Telegram talks to the gateway on a PC. On the PC, the gateway calls a local LLM in Ollama and uses the Mosquitto MQTT broker. The Cucumber RIS board talks to the broker over Wi-Fi.">
+  <div class="node"><b>Operator on Telegram</b><span>asks in plain English, receives alerts</span></div>
+  <div class="link">Telegram Bot API over HTTPS. The gateway polls, so the PC opens no inbound port.</div>
+  <div class="pc">
+    <div class="label">PC running Docker Compose (CPU only)</div>
+    <div class="pc-row">
+      <div class="node"><b>Ollama</b><span>local LLM <code>qwen3.5:2b</code>: text in, JSON command out. It never talks to the board.</span></div>
+      <div class="side">text / JSON</div>
+      <div class="node"><b>Gateway</b><span>Python: alarm rules, validation, confirmation, acks</span></div>
+      <div class="side">pub / sub</div>
+      <div class="node"><b>Mosquitto</b><span>MQTT broker; retained status and last will give online / offline</span></div>
+    </div>
+  </div>
+  <div class="link">MQTT over Wi-Fi: telemetry and acks up, commands down</div>
+  <div class="node"><b>Cucumber RIS (ESP32-S2)</b><span>HTS221 temperature and humidity, BMP280 pressure, MPU6050 vibration, status LED</span></div>
+</div>
+<p>Each part has one job. The <strong>board</strong> measures and obeys a short, fixed list of commands, and
+checks each one again, because anything on the network can publish to its command topic. The
+<strong>broker</strong> decouples board and gateway. The <strong>gateway</strong> owns the alarm rules and is the
+only part that talks to both the AI and the board. The <strong>LLM</strong> only translates text.</p>
+
+<h2>The core idea: AI translates, code decides</h2>
+<p>Follow one real message through the system. Every step is a check that the LLM cannot skip.</p>
+<ol class="steps">
+  <li>
+    <h3>The operator types a request</h3>
+    <pre><code>blink the rack LED for 10 seconds</code></pre>
+  </li>
+  <li>
+    <h3>The LLM answers in a fixed format</h3>
+    <p>Ollama's structured output forces the answer to match a JSON schema: <code>intent</code> must be one of six
+    values, and numbers must be numbers. The model never sees MQTT.</p>
+    <pre><code>{"intent": "locate", "seconds": 10}</code></pre>
+  </li>
+  <li>
+    <h3>The gateway checks it against an allowlist</h3>
+    <p><code>locate</code> is allowed, and 10 s is inside 1-60 s. Anything else is rejected, and the reason is shown
+    to the operator. In testing this stopped a proposed limit of 999999999 and a locate time of 0 s.
+    (<a href="../gateway/translator.py" data-repo="gateway/translator.py"><code>validate_command()</code></a>)</p>
+  </li>
+  <li>
+    <h3>A human confirms anything that could hide an alarm</h3>
+    <p>Changing a limit or muting alerts shows <strong>Yes / No</strong> buttons, for example
+    "Set Temperature high limit to 30 °C?". The allowlist cannot catch a well-formed wrong command: a small model
+    turned "disable the temperature warning" into a low limit of 0 °C, which is a valid value. A person can catch it.
+    <code>locate</code> is harmless, so it runs without asking.</p>
+  </li>
+  <li>
+    <h3>The gateway sends a numbered command</h3>
+    <pre><code>cn466/srv/rack-01/cmd  {"id": 7, "action": "locate", "seconds": 10}</code></pre>
+    <p>The gateway builds this message itself. The operator's text never reaches the board.</p>
+  </li>
+  <li>
+    <h3>The board proves it ran the command</h3>
+    <pre><code>cn466/srv/rack-01/ack  {"id": 7, "ok": true, "detail": "LED blinking for 10 s"}</code></pre>
+    <p>The bot replies "Confirmed" only after an ack with the same <code>id</code> arrives, so the operator sees
+    that the task ran, not only that it was sent:</p>
+    <pre><code>AI (qwen3.5:2b, 4.8 s) understood:
+{"intent": "locate", "seconds": 10}
+
+Confirmed by rack-01: LED blinking for 10 s</code></pre>
+  </li>
+</ol>
+<p>If the LLM is down, keyword rules take over, and every reply says which path (AI or keyword rules) produced
+the command.</p>
+
+<h2>What it looks like</h2>
+<p>Real chats with the bot. Tap a screenshot to open it full size.</p>
+<div class="shots">
+  <figure>
+    <a href="img/how.jpg"><img src="img/how.jpg" alt="Telegram chat: the question 'How is the server room?', the AI's understood command {intent: status}, and the readings with their limits, temperature flagged ALARM" loading="lazy"></a>
+    <figcaption>A plain-English question. The AI picks <code>status</code>, and the gateway answers from the latest
+    readings. These readings come from the board simulator used in testing.</figcaption>
+  </figure>
+  <figure>
+    <a href="img/confirm.jpg"><img src="img/confirm.jpg" alt="Telegram chat: 'Alert me if it goes beyond 35 degrees', the AI's understood set_threshold command, and the question 'Set Temperature high limit to 35 °C?' with Yes and No buttons" loading="lazy"></a>
+    <figcaption>A limit change shows exactly what the AI understood and waits for Yes.</figcaption>
+  </figure>
+  <figure>
+    <a href="img/locate.jpg"><img src="img/locate.jpg" alt="Telegram chat: the limit change confirmed, the temperature alarm clearing, a blink request confirmed by rack-01, then rack-01 going offline, coming back online and raising temperature and humidity alarms" loading="lazy"></a>
+    <figcaption>After Yes, the limit changes and the alarm clears. The simulator acked this blink. Then the
+    simulator goes offline, and the real board comes online and raises two alarms.</figcaption>
+  </figure>
+  <figure>
+    <a href="img/status.jpg"><img src="img/status.jpg" alt="Telegram chat: a blink request confirmed by rack-01, then the /status reply with temperature, humidity, vibration, pressure, report interval and Wi-Fi signal" loading="lazy"></a>
+    <figcaption>The real board confirms a blink. <code>/status</code> shows the readings without using the AI.</figcaption>
+  </figure>
+</div>
+
+<h2>What you can ask</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Example message</th><th>What happens</th><th>Allowed range</th><th>Needs Yes</th></tr>
+  <tr><td>how is the server room?</td><td>Readings and limits</td><td></td><td>no</td></tr>
+  <tr><td>alert me if it goes above 30 degrees</td><td>Sets the temperature high limit</td><td>0-50 °C; humidity 0-100 %RH; vibration 0.01-4 g (high only)</td><td><strong>yes</strong></td></tr>
+  <tr><td>mute alerts for 15 minutes</td><td>Mutes Telegram alerts. The rack LED still shows alarms.</td><td>0-240 min</td><td><strong>yes</strong></td></tr>
+  <tr><td>turn the alerts back on</td><td>Ends the mute</td><td></td><td>no</td></tr>
+  <tr><td>report every 10 seconds</td><td>Board changes its report interval and acks</td><td>2-60 s</td><td>no</td></tr>
+  <tr><td>blink the rack LED for 10 seconds</td><td>Board blinks its LED at 5 Hz and acks</td><td>1-60 s, default 10</td><td>no</td></tr>
+  <tr><td><code>/status</code></td><td>Readings without using the AI</td><td></td><td>no</td></tr>
+</table>
+</div>
+<p>Default limits: temperature 18-27 °C, humidity 40-60 %RH, vibration 0.2 g. An alarm clears only once the value
+is back inside the limit by a margin (0.5 °C, 2 %RH), so a reading sitting on the limit does not flood the chat.
+Telegram also gets an alert when the board goes offline and when it comes back.</p>
+
+<h2>Choosing the model</h2>
+<p><a href="../gateway/benchmark.py" data-repo="gateway/benchmark.py"><code>benchmark.py</code></a> sends phrases
+the prompt never shows and compares the validated command with the expected one. CPU only (Ryzen 5 5600),
+temperature 0.</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Prompt version</th><th>qwen2.5:1.5b</th><th>qwen3.5:2b</th></tr>
+  <tr><td>v1, 18 phrases</td><td>15/18, median 0.71 s</td><td>15/18, median 4.60 s</td></tr>
+  <tr><td>v2, 23 phrases (5 held out)</td><td>18/23, median 0.72 s</td><td><strong>22/23</strong>, median 4.86 s</td></tr>
+</table>
+</div>
+<div class="card lesson">
+  <p><strong>Both models made the same mistakes on v1, so the prompt was the problem, not the model.</strong>
+  Prompt v2 added three general rules instead of more examples. Five phrases were added <em>after</em> tuning, to
+  check that the rules generalize instead of memorizing the test set.</p>
+  <p><strong>Speed against accuracy is a real trade-off on a CPU.</strong> The default, <code>qwen3.5:2b</code>,
+  takes about 5 s per message (Telegram shows "typing..."). The faster model made valid-looking wrong changes,
+  which is exactly the error the confirmation step exists for.</p>
+</div>
+
+<h2>Notes from the real board</h2>
+<p>Three problems we only found on the real hardware. Each one ends with a lesson that carries over to other
+projects.</p>
+
+<div class="card">
+  <h3>The accelerometer reads 0.725 g at rest</h3>
+  <p>A still accelerometer should read 1 g of gravity. Our MPU6050 reads about 0.725 g at rest on every boot. So the
+  firmware measures its own at-rest value at boot and reports vibration as the peak <em>change</em> from it,
+  sampled at 100 Hz. That keeps the vibration alarm working anyway.</p>
+  <p class="lesson">Check every sensor against a known physical value before trusting its absolute numbers.</p>
+</div>
+
+<div class="card">
+  <h3>The LED is active-low</h3>
+  <p>On the Cucumber board the user LED on GPIO 2 lights when the pin is <em>LOW</em>. With the usual
+  "HIGH = on" code, the LED was lit when it should have been off.</p>
+  <p class="lesson">Check the board definition before assuming the polarity of an output.</p>
+</div>
+
+<div class="card">
+  <h3>A slow LED that was really a slow I2C bus</h3>
+  <p>"Blink for 10 seconds" gave three slow pulses instead of a 5 Hz blink, even though the board acked the
+  command. Temporary timing fields in the telemetry showed the main loop ran only every ~373 ms, because one
+  sensor read took 189 ms instead of 3 ms. The time grew with every byte, so the bus clock itself was slow:
+  ~1.2 kHz instead of 100 kHz, 80 times too slow. That factor matched 80 MHz / 1 MHz, the ESP32-S2's two I2C clock
+  sources. The ESP-IDF 4.4 driver source showed the cause: after 10 unanswered addresses in a row, the driver resets
+  the I2C hardware. The reset switches it to the 1 MHz clock but keeps the dividers for 80 MHz. Our boot-time
+  address scan triggered it on every boot. We confirmed it on the board:</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>Point in boot</th><th>I2C clock source</th><th>5 x 14-byte read</th></tr>
+    <tr><td>before the scan</td><td>APB 80 MHz</td><td>8.2 ms</td></tr>
+    <tr><td>after the scan</td><td>REF_TICK 1 MHz</td><td>626 ms</td></tr>
+    <tr><td>after re-initializing <code>Wire</code></td><td>APB 80 MHz</td><td>8.2 ms</td></tr>
+  </table>
+  </div>
+  <p>Re-initializing the bus after the scan fixed the LED, and it also fixed sensing: vibration had really been
+  sampled about 5 times a second instead of 100. The slow bus is also the likely reason uploads kept leaving
+  the bus stuck: it was busy most of the time, so a reset usually cut a transfer short. The firmware now clears
+  the bus at every boot as well.
+  (<a href="../README.md#debugging-story-a-slow-led-that-was-really-a-slow-i2c-bus" data-repo="README.md#debugging-story-a-slow-led-that-was-really-a-slow-i2c-bus">full story</a>)</p>
+  <p class="lesson">A wrong output can come from a shared resource somewhere else. A command that is acked
+  correctly can still run wrong, so time it.</p>
+</div>
+
+<h2>Build it yourself</h2>
+<p><strong>You need:</strong> a Cucumber RIS board, a PC with Docker Desktop (no GPU needed), PlatformIO, a
+Telegram account, and a 2.4 GHz Wi-Fi network shared by the PC and the board. Each step ends with a check, so you
+know it worked before moving on. The
+<a href="../README.md#quick-start" data-repo="README.md#quick-start">README quick start</a> has the details.</p>
+<ol class="steps">
+  <li>
+    <h3>Create the bot</h3>
+    <p>In Telegram, message <code>@BotFather</code> and send <code>/newbot</code>. Copy <code>.env.example</code> to
+    <code>.env</code> and set <code>TELEGRAM_TOKEN</code>.</p>
+    <p><span class="check">Check:</span> <code>.env</code> is listed in <code>.gitignore</code>, so the token is
+    never committed.</p>
+  </li>
+  <li>
+    <h3>Start the broker, the LLM and the gateway</h3>
+    <pre><code>docker compose up -d --build
+docker compose exec ollama ollama pull qwen3.5:2b</code></pre>
+    <p><span class="check">Check:</span> <code>docker compose logs gateway</code> shows
+    <code>MQTT connected: Success</code> and <code>Application started</code>.</p>
+  </li>
+  <li>
+    <h3>Allow your chat</h3>
+    <p>Send <code>/start</code> to your bot. It replies with your chat id. Put it in <code>.env</code> as
+    <code>ALLOWED_CHAT_IDS</code>, then run <code>docker compose up -d gateway</code>.</p>
+    <p><span class="check">Check:</span> <code>/status</code> answers <code>rack-01: no readings received yet.</code></p>
+  </li>
+  <li>
+    <h3>Flash the board</h3>
+    <p>Copy <code>firmware/include/secret.example.h</code> to <code>secret.h</code>. Fill in the Wi-Fi details and the
+    PC's LAN IP as <code>MQTT_HOST</code>, then upload:</p>
+    <pre><code>cd firmware
+pio run -t upload -t monitor</code></pre>
+    <p><span class="check">Check:</span> the serial log shows <code>MQTT connect... ok</code>, then
+    <code>publish ok: {...}</code> every 5 s. You can watch the same messages on the broker:</p>
+    <pre><code>docker compose exec mosquitto mosquitto_sub -t "cn466/srv/#" -v</code></pre>
+  </li>
+  <li>
+    <h3>Close the loop</h3>
+    <p>Look up the temperature with <code>/status</code>. Then ask for a high limit just below it, for example
+    "alert me if it goes above 25 degrees", and tap <strong>Yes</strong>.</p>
+    <p><span class="check">Check:</span> within one report, Telegram shows <code>ALARM rack-01: Temperature ...</code>
+    and the LED blinks once per second. Raise the limit again and you get <code>Cleared rack-01: ...</code>.</p>
+  </li>
+</ol>
+<p>No board yet? A simulator with the same MQTT topics stands in for step 4 (see the README, "Testing without
+hardware").</p>
+
+<h2>Security and limitations</h2>
+<p>This is a teaching system for a trusted LAN. Before using the pattern on real equipment:</p>
+<ul>
+  <li><strong>MQTT has no login and no TLS.</strong> Anyone on the network can read telemetry or publish commands.
+    Add Mosquitto users, ACLs and TLS.</li>
+  <li><strong>Telegram access is limited to <code>ALLOWED_CHAT_IDS</code>.</strong> Unknown chats are refused and
+    logged.</li>
+  <li><strong>Chat text stays local.</strong> The LLM runs on your own PC, so nothing goes to a cloud AI.</li>
+  <li><strong>The alarm logic lives on the PC.</strong> If the PC is down, nothing raises an alarm. A fallback
+    threshold on the board is a natural next step.</li>
+  <li><strong>Alerts are not retried.</strong> If the PC loses internet while an alarm fires, that alert is lost.</li>
+</ul>
+<p>The full list is in the <a href="../README.md#security-and-limitations" data-repo="README.md#security-and-limitations">README</a>.</p>
+
+<h2>How it was built</h2>
+<p>The project follows <a href="https://vsupacha.github.io/aiot-for-beginners/">AIoT for Beginners</a>. It was
+developed with an AI coding assistant (Claude Code) as a pair programmer. The assistant proposed each step and
+wrote the code, tests and documentation. Every step was approved before it ran and checked on the real board. Facts
+such as the I2C addresses and the LED polarity were read from the hardware, not assumed. The I2C clock bug above
+was found the same way: measurement first, then the driver source, then a test on the board.</p>
+
+</main>
+
+<footer>
+  Tanadol Sriwised (6510680256), Thammasat University. CN466 AIoT mini project.
+  <a href="../" data-repo="">Source code</a>.
+</footer>
+
+<script>
+  // GitHub Pages serves this page at <owner>.github.io/<repo>/, where "../README.md" does not exist.
+  // There, point the repository links at github.com/<owner>/<repo>. Opened locally, the relative links stay.
+  // HEAD resolves to the default branch, whatever it is named.
+  const repoName = location.pathname.split("/")[1];
+  if (location.hostname.endsWith(".github.io") && repoName) {
+    const repoUrl = "https://github.com/" + location.hostname.split(".")[0] + "/" + repoName;
+    document.querySelectorAll("a[data-repo]").forEach((a) => {
+      a.href = a.dataset.repo ? repoUrl + "/blob/HEAD/" + a.dataset.repo : repoUrl;
+    });
+  }
+</script>
+</body>
+</html>
