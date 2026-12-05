@@ -258,6 +258,25 @@ the command.</p>
   </figure>
 </div>
 
+<p>How the model copes with short messages, on the real board:</p>
+<div class="shots">
+  <figure>
+    <a href="img/shortcontext.jpg"><img src="img/shortcontext.jpg" alt="Telegram chat: 'Blink for 10 sec' understood as {intent: locate, seconds: 10} and confirmed by rack-01, then 'How's the server room' understood as {intent: status} with the readings" loading="lazy"></a>
+    <figcaption>Short, informal requests still work. "Blink for 10 sec" becomes <code>locate</code> for 10 s, and
+    "How's the server room" becomes <code>status</code>. The 9.9 s reply was a cold start: Ollama unloads the model
+    after 30 idle minutes.</figcaption>
+  </figure>
+  <figure>
+    <a href="img/tooshort.jpg"><img src="img/tooshort.jpg" alt="Telegram chat: the one-word message 'Room' understood as {intent: none}, and the bot replying with example requests" loading="lazy"></a>
+    <figcaption>"Room" alone is not a request. The model answers <code>none</code> instead of guessing, and the bot
+    replies with examples. The prompt sends anything that is not a listed action to <code>none</code>.</figcaption>
+  </figure>
+</div>
+<div class="card lesson">
+  <p><strong>Give the model a safe way to say "not sure".</strong> Because <code>none</code> is one of the allowed
+  answers, a vague message produces help text instead of a guessed command.</p>
+</div>
+
 <h2>What you can ask</h2>
 <div class="table-wrap">
 <table>
