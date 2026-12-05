@@ -10,7 +10,8 @@ put an LLM in front of real equipment without letting it drive the equipment dir
 
 **Author:** Tanadol Sriwised (6510680256), Thammasat University.
 
-**Project page:** a teaching walkthrough of this repository, in `docs/` and published with GitHub Pages.
+**Project page:** <https://bestbloxz.github.io/cn466-miniproject-aiot-serverroom/>, a teaching walkthrough of
+this repository, built from `docs/` with GitHub Pages.
 
 Built for the CN466 AIoT mini project, inspired by
 [AIoT for Beginners](https://vsupacha.github.io/aiot-for-beginners/).
@@ -274,5 +275,4 @@ This is a teaching system on a trusted LAN. Before using the pattern on real equ
 - [x] End-to-end with the real board over MQTT: telemetry, alarms, alarm LED and locate acks
 - [x] Real-board LED: active-low polarity fixed; 5 Hz `locate` blink after the I2C clock fix
 - [x] Project web page written (`docs/index.html`)
-- [ ] Project web page published with GitHub Pages
-- [ ] Demo video: issuing commands and verifying them with AI
+- [x] Project web page published with GitHub Pages
